@@ -1,0 +1,13 @@
+{
+  "name": "@triceps/ai",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {"@anthropic-ai/sdk": "^1.14.0", "@triceps/skills": "workspace:*", "@triceps/connectors": "workspace:*"}
+}

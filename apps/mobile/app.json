@@ -1,0 +1,13 @@
+{
+  "expo": {
+    "name": "Triceps Social",
+    "slug": "triceps-social",
+    "scheme": "triceps",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "backgroundColor": "#0B0D1A",
+    "ios": { "bundleIdentifier": "app.triceps.social", "infoPlist": { "NSMicrophoneUsageDescription": "Record voice samples for your consented Triceps voice profile.", "NSCameraUsageDescription": "Record video samples for your consented Triceps likeness profile." } },
+    "android": { "package": "app.triceps.social", "permissions": ["RECORD_AUDIO", "CAMERA"] }
+  }
+}

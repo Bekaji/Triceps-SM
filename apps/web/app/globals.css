@@ -1,0 +1,10 @@
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Space+Grotesk:wght@600;700&display=swap");
+:root {
+  --ink: #0b0d1a; --paper: #f6f5f2; --muted: #6b7088; --line: #e3e2ec;
+  --analyse: #5b4cff; --create: #00c2a8; --publish: #ff6b3d;
+  --bg: var(--paper); --fg: var(--ink); --card: #fff;
+}
+@media (prefers-color-scheme: dark) { :root { --bg: var(--ink); --fg: var(--paper); --card: #151829; --line: #262a40; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font-family: Inter, system-ui, sans-serif; }
+h1, h2 { font-family: "Space Grotesk", system-ui, sans-serif; letter-spacing: -0.02em; }
