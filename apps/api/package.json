@@ -10,9 +10,11 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "@fastify/rate-limit": "^10.2.1",
     "@triceps/ai": "workspace:*",
     "@triceps/brand": "workspace:*",
     "@triceps/connectors": "workspace:*",
+    "@triceps/db": "workspace:*",
     "@triceps/skills": "workspace:*",
     "fastify": "^5.2.0",
     "zod": "^3.24.1"

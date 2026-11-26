@@ -43,6 +43,13 @@ describe("SkillRegistry", () => {
     expect(names[0]).toBe("brand-tone");
   });
 
+  it("forks without leaking user skills into the shared registry", () => {
+    const user = parseSkill(skillMd("name: my-skill\ndescription: Only for one user"));
+    const fork = reg.fork([user]);
+    expect(fork.get("my-skill")).toBeDefined();
+    expect(reg.get("my-skill")).toBeUndefined();
+  });
+
   it("renders a system prompt block", () => {
     expect(renderSkills(reg.resolve({ platform: "linkedin" }))).toContain('<skill name="li-voice"');
   });

@@ -12,6 +12,14 @@ import type { Skill, SkillManifest, SkillQuery } from "./types.js";
 export class SkillRegistry {
   private skills = new Map<string, Skill>();
 
+  /** A copy for one request: shared built-ins plus that user's own skills, without touching this registry. */
+  fork(extra: Skill[] = []): SkillRegistry {
+    const copy = new SkillRegistry();
+    for (const s of this.skills.values()) copy.skills.set(s.name, s);
+    for (const s of extra) copy.install(s);
+    return copy;
+  }
+
   install(skill: Skill): void {
     const existing = this.skills.get(skill.name);
     if (existing?.source === "builtin" && skill.source !== "builtin") {

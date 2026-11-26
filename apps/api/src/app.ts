@@ -1,133 +1,203 @@
-import Fastify, { type FastifyInstance } from "fastify";
+import Fastify, { type FastifyInstance, type FastifyRequest } from "fastify";
+import rateLimit from "@fastify/rate-limit";
 import { z } from "zod";
 import { fileURLToPath } from "node:url";
 import { BRAND } from "@triceps/brand";
-import { ConnectorRegistry, PLATFORMS_ALL, SandboxConnector, type ConnectedAccount, type Platform } from "@triceps/connectors";
-import { computeInsights, TricepsEngine, type BrandProfile } from "@triceps/ai";
-import { SkillParseError, SkillRegistry } from "@triceps/skills";
+import { ConnectorRegistry, PLATFORMS_ALL, SandboxConnector, type Platform } from "@triceps/connectors";
+import { computeInsights, TricepsEngine } from "@triceps/ai";
+import type { Pool, TokenCipher } from "@triceps/db";
+import { SkillParseError, SkillRegistry, parseSkill } from "@triceps/skills";
+import { AccountService } from "./accounts.js";
+import { AuthService, type AuthUser } from "./auth.js";
+import { HttpError } from "./errors.js";
+import { BrandService, UserSkillService } from "./profile.js";
 import { Scheduler, ValidationFailed } from "./scheduler.js";
 
 const platform = z.enum(PLATFORMS_ALL as [Platform, ...Platform[]]);
+const email = z.string().trim().toLowerCase().email().max(254);
+const password = z.string().min(10, "Use at least 10 characters").max(200);
 
 export interface AppDeps {
+  db: Pool;
+  cipher: TokenCipher;
   skills?: SkillRegistry;
   connectors?: ConnectorRegistry;
-  engine?: TricepsEngine;
-}
-
-/**
- * NOTE: authentication is not wired yet. Until Phase 1 lands, the caller is
- * identified by the `x-triceps-user` header, which is only acceptable locally.
- */
-export async function buildApp(deps: AppDeps = {}): Promise<FastifyInstance> {
-  const app = Fastify({ logger: process.env.NODE_ENV !== "test" });
-
-  const skills = deps.skills ?? new SkillRegistry();
-  if (!deps.skills) await skills.loadDirectory(fileURLToPath(new URL("../../../skills", import.meta.url)));
-
-  const sandbox = new SandboxConnector();
-  const connectors = deps.connectors ?? new ConnectorRegistry().register(sandbox);
-  const accounts = new Map<string, ConnectedAccount[]>();
-  const brands = new Map<string, BrandProfile>();
-  const scheduler = new Scheduler(connectors, (u, p) => accounts.get(u)?.find((a) => a.platform === p));
-  let engine = deps.engine;
-  const getEngine = () => (engine ??= new TricepsEngine(skills));
-
-  const userOf = (headers: Record<string, unknown>) => {
-    const id = headers["x-triceps-user"];
-    if (typeof id !== "string" || !id) throw Object.assign(new Error("Missing x-triceps-user header"), { statusCode: 401 });
-    return id;
-  };
-
-  app.setErrorHandler((err, _req, reply) => {
-    if (err instanceof z.ZodError) return reply.status(400).send({ error: "invalid_request", issues: err.issues });
-    if (err instanceof ValidationFailed) return reply.status(422).send({ error: "platform_rules", issues: err.issues });
-    if (err instanceof SkillParseError) return reply.status(422).send({ error: "invalid_skill", message: err.message });
-    const status = (err as { statusCode?: number }).statusCode ?? 500;
-    if (status >= 500) app.log.error(err);
-    const message = err instanceof Error ? err.message : "error";
-    return reply.status(status).send({ error: status >= 500 ? "internal_error" : message });
-  });
-
-  app.get("/health", async () => ({ ok: true, service: BRAND.name, tagline: BRAND.tagline }));
-
-  // ---- Skills ----
-  app.get("/skills", async () => ({ skills: skills.list() }));
-  app.post("/skills", async (req, reply) => {
-    userOf(req.headers);
-    const { markdown } = z.object({ markdown: z.string().max(25_000) }).parse(req.body);
-    const skill = skills.installMarkdown(markdown, "user");
-    return reply.status(201).send({ name: skill.name, version: skill.version });
-  });
-
-  // ---- Accounts (sandbox OAuth for now) ----
-  app.post("/accounts/sandbox", async (req) => {
-    const userId = userOf(req.headers);
-    const list = await sandbox.exchangeCode();
-    accounts.set(userId, list);
-    return { accounts: list.map(({ platform, handle }) => ({ platform, handle })) };
-  });
-
-  app.put("/brand", async (req) => {
-    const userId = userOf(req.headers);
-    const body = z
-      .object({
-        name: z.string().min(1),
-        about: z.string().min(1),
-        audience: z.string().optional(),
-        voice: z.string().optional(),
-        examplePosts: z.array(z.string()).max(10).optional(),
-      })
-      .parse(req.body);
-    brands.set(userId, body);
-    return body;
-  });
-
-  // ---- Analyse ----
-  app.post("/analyze", async (req) => {
-    const userId = userOf(req.headers);
-    const { days, explain } = z.object({ days: z.number().int().min(1).max(90).default(14), explain: z.boolean().default(false) }).parse(req.body ?? {});
-    const since = new Date(Date.now() - days * 86_400_000);
-    const metrics = (await Promise.all((accounts.get(userId) ?? []).map((a) => connectors.for(a.platform).fetchMetrics(a, since)))).flat();
-    const insights = computeInsights(metrics);
-    const brand = brands.get(userId);
-    const narrative = explain && brand ? await getEngine().explain(insights, brand) : undefined;
-    return { insights, narrative };
-  });
-
-  // ---- Create ----
-  app.post("/drafts", async (req) => {
-    const userId = userOf(req.headers);
-    const body = z
-      .object({ brief: z.string().min(3).max(4000), platforms: z.array(platform).min(1), variants: z.number().int().min(1).max(3).optional(), skills: z.array(z.string()).optional() })
-      .parse(req.body);
-    const brand = brands.get(userId);
-    if (!brand) throw Object.assign(new Error("Set up your brand profile first (PUT /brand)"), { statusCode: 409 });
-    return { drafts: await getEngine().draft({ ...body, brand }) };
-  });
-
-  // ---- Publish ----
-  const media = z.object({ kind: z.enum(["image", "video", "audio"]), url: z.string().url(), durationSeconds: z.number().positive().optional() });
-  app.post("/posts", async (req, reply) => {
-    const userId = userOf(req.headers);
-    const body = z
-      .object({ platform, text: z.string().default(""), media: z.array(media).default([]), publishAt: z.string().datetime() })
-      .parse(req.body);
-    const post = scheduler.schedule(userId, body.platform, { text: body.text, media: body.media }, new Date(body.publishAt));
-    return reply.status(201).send(post);
-  });
-  app.get("/posts", async (req) => ({ posts: scheduler.list(userOf(req.headers)) }));
-  app.delete<{ Params: { id: string } }>("/posts/:id", async (req, reply) => {
-    const ok = scheduler.cancel(userOf(req.headers), req.params.id);
-    return reply.status(ok ? 204 : 404).send();
-  });
-
-  app.decorate("scheduler", scheduler);
-  return app;
+  engine?: (skills: SkillRegistry) => TricepsEngine;
+  logger?: boolean;
+  /** Sign-up and login attempts allowed per IP per minute. */
+  authRateLimit?: number;
 }
 
 declare module "fastify" {
   interface FastifyInstance {
     scheduler: Scheduler;
   }
+  interface FastifyRequest {
+    user: AuthUser;
+    token: string;
+  }
+}
+
+export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
+  const app = Fastify({ logger: deps.logger ?? false, trustProxy: true });
+  await app.register(rateLimit, { global: false });
+
+  const builtins = deps.skills ?? new SkillRegistry();
+  if (!deps.skills) await builtins.loadDirectory(fileURLToPath(new URL("../../../skills", import.meta.url)), "builtin");
+
+  const sandbox = new SandboxConnector();
+  const connectors = deps.connectors ?? new ConnectorRegistry().register(sandbox);
+  const auth = new AuthService(deps.db);
+  const accounts = new AccountService(deps.db, deps.cipher);
+  const brands = new BrandService(deps.db);
+  const userSkills = new UserSkillService(deps.db);
+  const scheduler = new Scheduler(deps.db, accounts, connectors);
+  const makeEngine = deps.engine ?? ((skills: SkillRegistry) => new TricepsEngine(skills));
+  app.decorate("scheduler", scheduler);
+
+  /** Built-in skills plus this user's own. */
+  const skillsFor = async (userId: string) => builtins.fork(await userSkills.load(userId));
+
+  app.setErrorHandler((err, req, reply) => {
+    if (err instanceof z.ZodError) return reply.status(400).send({ error: "invalid_request", issues: err.issues });
+    if (err instanceof ValidationFailed) return reply.status(422).send({ error: "platform_rules", issues: err.issues });
+    if (err instanceof SkillParseError) return reply.status(422).send({ error: "invalid_skill", message: err.message });
+    if (err instanceof HttpError) return reply.status(err.statusCode).send({ error: err.code, message: err.message });
+    const status = (err as { statusCode?: number }).statusCode ?? 500;
+    if (status >= 500) {
+      req.log.error(err);
+      return reply.status(500).send({ error: "internal_error" });
+    }
+    return reply.status(status).send({ error: "request_error", message: err instanceof Error ? err.message : "error" });
+  });
+
+  const requireUser = async (req: FastifyRequest) => {
+    const header = req.headers.authorization ?? "";
+    const token = header.startsWith("Bearer ") ? header.slice(7).trim() : "";
+    const user = token ? await auth.authenticate(token) : null;
+    if (!user) throw new HttpError(401, "Sign in to continue", "unauthorized");
+    req.user = user;
+    req.token = token;
+  };
+
+  // ---------- public ----------
+  app.get("/health", async () => {
+    await deps.db.query("SELECT 1");
+    return { ok: true, service: BRAND.name, tagline: BRAND.tagline };
+  });
+
+  const authLimit = { config: { rateLimit: { max: deps.authRateLimit ?? 10, timeWindow: "1 minute" } } };
+
+  app.post("/auth/signup", authLimit, async (req, reply) => {
+    const body = z.object({ email, password, name: z.string().trim().min(1).max(120) }).parse(req.body);
+    return reply.status(201).send(await auth.signup(body));
+  });
+
+  app.post("/auth/login", authLimit, async (req) => {
+    const body = z.object({ email, password: z.string().max(200) }).parse(req.body);
+    return auth.login(body.email, body.password);
+  });
+
+  // ---------- signed in ----------
+  app.register(async (priv) => {
+    priv.addHook("preHandler", requireUser);
+
+    priv.post("/auth/logout", async (req, reply) => {
+      await auth.logout(req.token);
+      return reply.status(204).send();
+    });
+    priv.get("/me", async (req) => ({ user: req.user, brand: await brands.get(req.user.id) }));
+
+    // Brand
+    priv.put("/brand", async (req) => {
+      const body = z
+        .object({
+          name: z.string().trim().min(1).max(120),
+          about: z.string().trim().min(1).max(2000),
+          audience: z.string().max(1000).optional(),
+          voice: z.string().max(1000).optional(),
+          examplePosts: z.array(z.string().max(3000)).max(10).optional(),
+        })
+        .parse(req.body);
+      await brands.put(req.user.id, body);
+      return body;
+    });
+
+    // Skills
+    priv.get("/skills", async (req) => ({ skills: (await skillsFor(req.user.id)).list() }));
+    priv.post("/skills", async (req, reply) => {
+      const { markdown } = z.object({ markdown: z.string().max(25_000) }).parse(req.body);
+      const skill = parseSkill(markdown, "user");
+      if (builtins.get(skill.name)) throw new HttpError(409, `"${skill.name}" is a built-in skill name`, "skill_name_taken");
+      await userSkills.save(req.user.id, skill, markdown);
+      return reply.status(201).send({ name: skill.name, version: skill.version });
+    });
+    priv.delete<{ Params: { name: string } }>("/skills/:name", async (req, reply) => {
+      return reply.status((await userSkills.remove(req.user.id, req.params.name)) ? 204 : 404).send();
+    });
+
+    // Accounts
+    priv.get("/accounts", async (req) => ({ accounts: await accounts.list(req.user.id) }));
+    priv.post("/accounts/sandbox", async (req) => {
+      for (const a of await sandbox.exchangeCode()) await accounts.upsert(req.user.id, a);
+      return { accounts: await accounts.list(req.user.id) };
+    });
+    priv.delete<{ Params: { id: string } }>("/accounts/:id", async (req, reply) => {
+      const id = z.string().uuid().parse(req.params.id);
+      return reply.status((await accounts.disconnect(req.user.id, id)) ? 204 : 404).send();
+    });
+
+    // Analyse
+    priv.post("/analyze", async (req) => {
+      const { days, explain } = z
+        .object({ days: z.number().int().min(1).max(90).default(14), explain: z.boolean().default(false) })
+        .parse(req.body ?? {});
+      const since = new Date(Date.now() - days * 86_400_000);
+      const list = await accounts.all(req.user.id);
+      const metrics = (await Promise.all(list.map((a) => connectors.for(a.platform).fetchMetrics(a, since)))).flat();
+      const insights = computeInsights(metrics);
+      const brand = explain ? await brands.get(req.user.id) : null;
+      const narrative = brand ? await makeEngine(await skillsFor(req.user.id)).explain(insights, brand) : undefined;
+      return { insights, narrative };
+    });
+
+    // Create
+    priv.post("/drafts", async (req) => {
+      const body = z
+        .object({
+          brief: z.string().min(3).max(4000),
+          platforms: z.array(platform).min(1),
+          variants: z.number().int().min(1).max(3).optional(),
+          skills: z.array(z.string()).max(10).optional(),
+        })
+        .parse(req.body);
+      const brand = await brands.get(req.user.id);
+      if (!brand) throw new HttpError(409, "Set up your brand profile first", "brand_required");
+      return { drafts: await makeEngine(await skillsFor(req.user.id)).draft({ ...body, brand }) };
+    });
+
+    // Publish
+    const media = z.object({
+      kind: z.enum(["image", "video", "audio"]),
+      url: z.string().url(),
+      durationSeconds: z.number().positive().optional(),
+    });
+    priv.post("/posts", async (req, reply) => {
+      const body = z
+        .object({ platform, text: z.string().max(70_000).default(""), media: z.array(media).max(35).default([]), publishAt: z.string().datetime() })
+        .parse(req.body);
+      const post = await scheduler.schedule(req.user.id, { ...body, publishAt: new Date(body.publishAt) });
+      return reply.status(201).send(post);
+    });
+    priv.get("/posts", async (req) => {
+      const q = z.object({ from: z.string().datetime().optional(), limit: z.coerce.number().int().min(1).max(500).optional() }).parse(req.query);
+      return { posts: await scheduler.list(req.user.id, { from: q.from ? new Date(q.from) : undefined, limit: q.limit }) };
+    });
+    priv.delete<{ Params: { id: string } }>("/posts/:id", async (req, reply) => {
+      const id = z.string().uuid().parse(req.params.id);
+      return reply.status((await scheduler.cancel(req.user.id, id)) ? 204 : 404).send();
+    });
+  });
+
+  return app;
 }
