@@ -23,7 +23,11 @@
         "RECORD_AUDIO",
         "READ_MEDIA_VIDEO",
         "READ_MEDIA_IMAGES"
-      ]
+      ],
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#0B0D1A"
+      }
     },
     "plugins": [
       [
@@ -46,6 +50,15 @@
           "photosPermission": "Triceps opens your library when you choose photos or videos to edit and post."
         }
       ]
-    ]
+    ],
+    "icon": "./assets/icon.png",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#0B0D1A"
+    },
+    "web": {
+      "favicon": "./assets/icon.png"
+    }
   }
 }
