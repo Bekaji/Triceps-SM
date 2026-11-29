@@ -34,3 +34,31 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm test
+
+      - name: Build the web app
+        run: pnpm --filter @triceps/web build
+        env:
+          API_URL: http://localhost:4000
+      - name: Install a browser for the end-to-end test
+        run: pnpm --filter @triceps/web exec playwright install --with-deps chromium
+      - name: End-to-end test (API + web in a real browser)
+        env:
+          DATABASE_URL: postgres://triceps:triceps@localhost:5432/triceps_test
+          TOKEN_ENCRYPTION_KEY: Y2ktb25seS1rZXktbm90LWEtc2VjcmV0LTEyMzQ1Njc=
+          API_URL: http://localhost:4000
+        run: |
+          pnpm --filter @triceps/api start > api.log 2>&1 &
+          (cd apps/web && npx next start -p 3000 > ../../web.log 2>&1 &)
+          for i in $(seq 1 60); do curl -sf localhost:4000/health >/dev/null && curl -sf -o /dev/null localhost:3000/login && break; sleep 1; done
+          mkdir -p e2e-shots
+          BASE_URL=http://localhost:3000 SHOTS=$PWD/e2e-shots pnpm --filter @triceps/web e2e
+      - name: Upload screenshots and logs if the end-to-end test fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-debug
+          path: |
+            e2e-shots
+            api.log
+            web.log
+          if-no-files-found: ignore

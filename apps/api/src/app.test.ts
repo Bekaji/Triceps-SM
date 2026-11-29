@@ -144,6 +144,18 @@ describe.skipIf(!url)("Triceps API (Postgres)", () => {
     await limited.close();
   });
 
+  it("explains clearly when AI drafting is not configured", async () => {
+    const saved = process.env.ANTHROPIC_API_KEY;
+    delete process.env.ANTHROPIC_API_KEY;
+    const { auth } = await signup();
+    await app.inject({ method: "PUT", url: "/brand", headers: auth, payload: { name: "NABG", about: "Agribusiness" } });
+    expect((await app.inject({ url: "/brand", headers: auth })).json().brand.name).toBe("NABG");
+    const res = await app.inject({ method: "POST", url: "/drafts", headers: auth, payload: { brief: "Forum news", platforms: ["linkedin"] } });
+    expect(res.statusCode).toBe(503);
+    expect(res.json().error).toBe("ai_not_configured");
+    if (saved) process.env.ANTHROPIC_API_KEY = saved;
+  });
+
   it("analyses connected accounts without calling the model", async () => {
     const { auth } = await signup();
     await app.inject({ method: "POST", url: "/accounts/sandbox", headers: auth });

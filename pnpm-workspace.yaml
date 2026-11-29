@@ -1,5 +1,5 @@
 packages:
   - "packages/*"
   - "apps/api"
-# apps/web (Next.js) and apps/mobile (Expo) are installed on their own
-# to keep the core install fast; see docs/ROADMAP.md.
+  - "apps/web"
+# apps/mobile (Expo) installs on its own; see docs/ROADMAP.md.
