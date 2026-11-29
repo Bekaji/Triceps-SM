@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/assets/triceps-mark.svg" width="96" alt="Triceps mark"></p>
+<p align="center"><img src="docs/assets/triceps-logo.svg" width="280" alt="Triceps"></p>
 
 # Triceps Social
 

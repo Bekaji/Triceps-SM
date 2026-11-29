@@ -4,14 +4,21 @@ const heads = [
   { id: "publish", label: "Publish", color: "var(--publish)", blurb: "Schedule once. Land on Meta, X, LinkedIn and TikTok on time." },
 ];
 
-function Mark({ size = 56 }: { size?: number }) {
-  const colors = ["var(--analyse)", "var(--create)", "var(--publish)"];
+// The Triceps company mark, "Three Arcs": three concepts raised by one driver, technology.
+const ARCS = [
+  { r: 20, color: "var(--analyse)" },
+  { r: 13, color: "var(--create)" },
+  { r: 6, color: "var(--publish)" },
+];
+
+function Mark({ height = 40 }: { height?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 48 48" aria-label="Triceps">
-      {colors.map((c, i) => {
-        const r = 20 - i * 6;
-        return <path key={c} d={`M ${24 - r} 30 A ${r} ${r} 0 0 1 ${24 + r} 30`} fill="none" stroke={c} strokeWidth={4} strokeLinecap="round" />;
-      })}
+    <svg height={height} width={(height * 48) / 28} viewBox="0 10 48 28" role="img" aria-label="Triceps">
+      <g fill="none" strokeWidth={4.5} strokeLinecap="round">
+        {ARCS.map(({ r, color }) => (
+          <path key={r} d={`M ${24 - r} 34 A ${r} ${r} 0 0 1 ${24 + r} 34`} stroke={color} />
+        ))}
+      </g>
     </svg>
   );
 }

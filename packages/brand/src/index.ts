@@ -42,13 +42,33 @@ export const typography = {
   mono: "'JetBrains Mono', ui-monospace, monospace",
 } as const;
 
-/** The Triceps mark: three nested arcs, one per head. Returns an SVG string. */
-export function tricepsMark(size = 48): string {
-  const arcs = [colors.analyse, colors.create, colors.publish]
-    .map((c, i) => {
-      const r = 20 - i * 6;
-      return `<path d="M ${24 - r} 30 A ${r} ${r} 0 0 1 ${24 + r} 30" fill="none" stroke="${c}" stroke-width="4" stroke-linecap="round"/>`;
-    })
-    .join("");
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 48 48" role="img" aria-label="Triceps">${arcs}</svg>`;
+/** Indigo is lightened on dark backgrounds so it keeps its contrast. */
+export const analyseOnDark = "#8A7CFF";
+
+/**
+ * Arc radii of the mark, outer to inner. The mark belongs to Triceps, the
+ * company: three concepts raised by one driver, technology (the shared base
+ * the arcs rise from). In Triceps Social the three colours also mark the
+ * app's three heads, so each arc is keyed by the head that uses its colour.
+ */
+export const MARK_ARCS = [
+  { head: "analyse", r: 20 },
+  { head: "create", r: 13 },
+  { head: "publish", r: 6 },
+] as const;
+
+/**
+ * The Triceps company mark ("Three Arcs"): three concepts raised by one
+ * driver, technology. Returns an SVG string. Final files: packages/brand/assets.
+ */
+export function tricepsMark(opts: { height?: number; onDark?: boolean; mono?: string } = {}): string {
+  const height = opts.height ?? 28;
+  const color = (head: HeadId) => opts.mono ?? (head === "analyse" && opts.onDark ? analyseOnDark : headColor[head]);
+  const arcs = MARK_ARCS.map(
+    ({ head, r }) => `<path d="M ${24 - r} 34 A ${r} ${r} 0 0 1 ${24 + r} 34" stroke="${color(head)}"/>`,
+  ).join("");
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" height="${height}" width="${Math.round((height * 48) / 28)}" viewBox="0 10 48 28" role="img" aria-label="Triceps">` +
+    `<g fill="none" stroke-width="4.5" stroke-linecap="round">${arcs}</g></svg>`
+  );
 }
