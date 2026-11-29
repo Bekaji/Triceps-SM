@@ -27,6 +27,7 @@ packages/
   connectors/   Platform rules, validation, OAuth adapters (Meta, X, LinkedIn, TikTok)
   ai/           Claude content engine, analytics, media studio, consent
   db/           Postgres pool, SQL migrations, token encryption
+  video/        Video editor engine: edit projects, validation, FFmpeg rendering
 skills/         Built-in skills that ship with Triceps
 docs/           Architecture, roadmap, skills, consent and brand
 ```

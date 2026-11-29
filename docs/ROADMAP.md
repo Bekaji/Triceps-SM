@@ -23,6 +23,14 @@
 - [ ] Metric sync jobs per platform
 - [ ] Apply for platform app reviews (Meta App Review, TikTok Content Posting API audit, LinkedIn Community Management API)
 
+## M5b: Video editor
+- [x] Edit project model and validation (trim, speed, fade, text, captions, music, voice-over, looks, formats)
+- [x] FFmpeg render engine, tested with real renders
+- [ ] Upload and storage for clips; render jobs on the worker
+- [ ] Editor UI: mobile first, then web (see the design canvas)
+- [ ] Auto-captions, silence cutting, AI hook suggestions
+- [ ] Royalty-free music library
+
 ## Phase 2: Create studio
 - [ ] Web dashboard: calendar, composer, draft variants, approvals
 - [ ] Image generation provider

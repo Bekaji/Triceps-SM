@@ -7,7 +7,45 @@
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "backgroundColor": "#0B0D1A",
-    "ios": { "bundleIdentifier": "app.triceps.social", "infoPlist": { "NSMicrophoneUsageDescription": "Record voice samples for your consented Triceps voice profile.", "NSCameraUsageDescription": "Record video samples for your consented Triceps likeness profile." } },
-    "android": { "package": "app.triceps.social", "permissions": ["RECORD_AUDIO", "CAMERA"] }
+    "ios": {
+      "bundleIdentifier": "app.triceps.social",
+      "infoPlist": {
+        "NSCameraUsageDescription": "Triceps uses the camera when you record a video to edit or post, or record samples for your own likeness profile.",
+        "NSMicrophoneUsageDescription": "Triceps uses the microphone when you record a video with sound, a voice-over, or samples for your own voice profile.",
+        "NSPhotoLibraryUsageDescription": "Triceps opens your library when you choose photos or videos to edit and post.",
+        "NSPhotoLibraryAddUsageDescription": "Triceps saves videos you export to your library when you ask it to."
+      }
+    },
+    "android": {
+      "package": "app.triceps.social",
+      "permissions": [
+        "CAMERA",
+        "RECORD_AUDIO",
+        "READ_MEDIA_VIDEO",
+        "READ_MEDIA_IMAGES"
+      ]
+    },
+    "plugins": [
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Triceps uses the camera when you record a video to edit or post, or record samples for your own likeness profile.",
+          "microphonePermission": "Triceps uses the microphone when you record a video with sound, a voice-over, or samples for your own voice profile.",
+          "recordAudioAndroid": true
+        }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Triceps uses the microphone when you record a voice-over or samples for your own voice profile."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Triceps opens your library when you choose photos or videos to edit and post."
+        }
+      ]
+    ]
   }
 }
