@@ -4,7 +4,7 @@ import { z } from "zod";
 import { fileURLToPath } from "node:url";
 import { BRAND } from "@triceps/brand";
 import { ConnectorRegistry, PLATFORMS_ALL, SandboxConnector, type Platform } from "@triceps/connectors";
-import { computeInsights, TricepsEngine } from "@triceps/ai";
+import { computeInsights, RefusedError, TricepsEngine } from "@triceps/ai";
 import type { Pool, TokenCipher } from "@triceps/db";
 import { SkillParseError, SkillRegistry, parseSkill } from "@triceps/skills";
 import { AccountService } from "./accounts.js";
@@ -52,7 +52,13 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   const brands = new BrandService(deps.db);
   const userSkills = new UserSkillService(deps.db);
   const scheduler = new Scheduler(deps.db, accounts, connectors);
-  const makeEngine = deps.engine ?? ((skills: SkillRegistry) => new TricepsEngine(skills));
+  const makeEngine = (skills: SkillRegistry): TricepsEngine => {
+    if (deps.engine) return deps.engine(skills);
+    if (!process.env.ANTHROPIC_API_KEY) {
+      throw new HttpError(503, "AI writing isn't set up on this server yet (ANTHROPIC_API_KEY is missing)", "ai_not_configured");
+    }
+    return new TricepsEngine(skills);
+  };
   app.decorate("scheduler", scheduler);
 
   /** Built-in skills plus this user's own. */
@@ -63,6 +69,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     if (err instanceof ValidationFailed) return reply.status(422).send({ error: "platform_rules", issues: err.issues });
     if (err instanceof SkillParseError) return reply.status(422).send({ error: "invalid_skill", message: err.message });
     if (err instanceof HttpError) return reply.status(err.statusCode).send({ error: err.code, message: err.message });
+    if (err instanceof RefusedError) return reply.status(422).send({ error: "ai_declined", message: "The AI declined this request. Try rewording the brief." });
     const status = (err as { statusCode?: number }).statusCode ?? 500;
     if (status >= 500) {
       req.log.error(err);
@@ -109,6 +116,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     priv.get("/me", async (req) => ({ user: req.user, brand: await brands.get(req.user.id) }));
 
     // Brand
+    priv.get("/brand", async (req) => ({ brand: await brands.get(req.user.id) }));
     priv.put("/brand", async (req) => {
       const body = z
         .object({

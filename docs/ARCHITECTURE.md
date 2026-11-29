@@ -11,6 +11,17 @@
              └────────────────────────────────────────────────────────┘
 ```
 
+## How the web app talks to the API
+
+```
+Browser ──► Next.js web app (same origin) ──► Triceps API ──► Postgres
+            · session in an httpOnly, SameSite=Lax cookie
+            · /api/* proxy adds the Bearer token, allows only known paths,
+              refuses cross-site writes (Origin check)
+```
+
+The browser never sees the session token, so a script injected into a page can't steal it. **Deploy the API on a private network** reachable only by the web app: the web app forwards the visitor's address for rate limiting, which is only trustworthy if nothing else can reach the API.
+
 ## Key decisions
 
 | Area | Choice | Why |

@@ -19,7 +19,7 @@ Like Claude, Triceps can learn new **skills**. A skill is a `SKILL.md` file that
 ```
 apps/
   api/          Fastify API: Analyse · Create · Publish endpoints and the scheduler
-  web/          Next.js web app (shell)
+  web/          Next.js web app: sign-in, dashboard, composer, calendar, analytics, skills, settings
   mobile/       Expo (React Native) app for iOS and Android (shell)
 packages/
   brand/        Triceps design tokens and the three-arc mark
@@ -41,9 +41,12 @@ cp .env.example .env                # then set TOKEN_ENCRYPTION_KEY (pnpm keygen
 set -a; . ./.env; set +a
 pnpm test                           # unit + API tests against Postgres
 pnpm dev:api                        # migrates, then serves http://localhost:4000
+pnpm dev:web                        # web app on http://localhost:3000 (API_URL defaults to :4000)
 ```
 
-Try it without any social accounts, using the sandbox connector:
+Open http://localhost:3000, create an account, add your brand profile and connect the demo accounts. Without `ANTHROPIC_API_KEY`, use **Write it myself** in the composer; with it, **Draft with Triceps** writes for you.
+
+Or use the API directly, with the sandbox connector:
 
 ```bash
 TOKEN=$(curl -s -X POST localhost:4000/auth/signup -H 'content-type: application/json' \
@@ -52,10 +55,10 @@ curl -X POST localhost:4000/accounts/sandbox -H "authorization: Bearer $TOKEN"
 curl -X POST localhost:4000/analyze -H "authorization: Bearer $TOKEN" -H 'content-type: application/json' -d '{"days":14}'
 ```
 
-The web and mobile apps install separately: `cd apps/web && npm install && npm run dev`, and `cd apps/mobile && npm install && npx expo start`.
+The mobile app installs separately: `cd apps/mobile && npm install && npx expo start`.
 
 ## Status
 
-**M1 (accounts and database)** is in progress. See [docs/ROADMAP.md](docs/ROADMAP.md) and how we work in [docs/WORKFLOW.md](docs/WORKFLOW.md).
+**M1** (accounts and database) and **M3** (web dashboard) are built; real platform logins (M2) are next. See [docs/ROADMAP.md](docs/ROADMAP.md) and how we work in [docs/WORKFLOW.md](docs/WORKFLOW.md).
 
 © Triceps

@@ -32,6 +32,9 @@ export class SandboxConnector implements SocialConnector {
 
   async fetchMetrics(account: ConnectedAccount, since: Date): Promise<PostMetrics[]> {
     const out: PostMetrics[] = [];
+    // Demo data varies by platform and hour so the analytics have something to show.
+    const reach: Record<Platform, number> = { linkedin: 1.4, instagram: 1.1, tiktok: 0.9, facebook: 0.7, x: 0.5 };
+    const k = reach[account.platform];
     for (let i = 0; i < 12; i++) {
       const d = new Date(since.getTime() + i * 86_400_000);
       d.setUTCHours([8, 12, 18][i % 3]!, 0, 0, 0);
@@ -40,10 +43,10 @@ export class SandboxConnector implements SocialConnector {
         externalPostId: `${account.platform}-${i}`,
         platform: account.platform,
         publishedAt: d.toISOString(),
-        impressions: base * (d.getUTCHours() === 18 ? 2 : 1),
-        likes: Math.round(base * 0.05),
-        comments: Math.round(base * 0.01),
-        shares: Math.round(base * 0.008),
+        impressions: base,
+        likes: Math.round(base * 0.04 * k * (d.getUTCHours() === 18 ? 1.8 : 1)),
+        comments: Math.round(base * 0.008 * k),
+        shares: Math.round(base * 0.006 * k),
       });
     }
     return out;

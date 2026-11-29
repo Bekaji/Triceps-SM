@@ -1,39 +1,41 @@
+import Link from "next/link";
+import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
+import { Mark } from "@/components/Mark";
+import { SESSION_COOKIE } from "@/lib/server";
+
 const heads = [
-  { id: "analyse", label: "Analyse", color: "var(--analyse)", blurb: "Read your audience like a strategist." },
-  { id: "create", label: "Create", color: "var(--create)", blurb: "Text, images, voice and sub-60s video in your own style." },
-  { id: "publish", label: "Publish", color: "var(--publish)", blurb: "Schedule once. Land on Meta, X, LinkedIn and TikTok on time." },
+  { label: "Analyse", color: "var(--analyse-text)", border: "var(--analyse)", blurb: "Read your audience like a strategist. Insights only when you ask." },
+  { label: "Create", color: "var(--create-text)", border: "var(--create)", blurb: "Text, images, voice and short videos under 60 seconds, in your own style." },
+  { label: "Publish", color: "var(--publish-text)", border: "var(--publish)", blurb: "Schedule once. Land on Meta, X, LinkedIn and TikTok at the right time." },
 ];
 
-// The Triceps company mark, "Three Arcs": three concepts raised by one driver, technology.
-const ARCS = [
-  { r: 20, color: "var(--analyse)" },
-  { r: 13, color: "var(--create)" },
-  { r: 6, color: "var(--publish)" },
-];
-
-function Mark({ height = 40 }: { height?: number }) {
+export default async function Home() {
+  if ((await cookies()).get(SESSION_COOKIE)) redirect("/dashboard");
   return (
-    <svg height={height} width={(height * 48) / 28} viewBox="0 10 48 28" role="img" aria-label="Triceps">
-      <g fill="none" strokeWidth={4.5} strokeLinecap="round">
-        {ARCS.map(({ r, color }) => (
-          <path key={r} d={`M ${24 - r} 34 A ${r} ${r} 0 0 1 ${24 + r} 34`} stroke={color} />
-        ))}
-      </g>
-    </svg>
-  );
-}
-
-export default function Home() {
-  return (
-    <main style={{ maxWidth: 960, margin: "0 auto", padding: "64px 16px" }}>
-      <Mark />
-      <h1 style={{ fontSize: "clamp(2.2rem, 6vw, 3.6rem)", margin: "16px 0 8px" }}>Triceps Social</h1>
-      <p style={{ fontSize: "1.25rem", color: "var(--muted)", margin: 0 }}>Three heads. One voice.</p>
-      <section style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 16, marginTop: 48 }}>
+    <main style={{ maxWidth: 1040, margin: "0 auto", padding: "56px 16px", display: "flex", flexDirection: "column", gap: 40 }}>
+      <header className="row" style={{ justifyContent: "space-between" }}>
+        <div className="row" style={{ gap: 10 }}>
+          <Mark height={30} />
+          <span style={{ fontFamily: "var(--display)", fontWeight: 700, fontSize: 20 }}>Triceps Social</span>
+        </div>
+        <div className="row">
+          <Link className="btn btn-ghost" href="/login">Log in</Link>
+          <Link className="btn btn-dark" href="/signup">Get started</Link>
+        </div>
+      </header>
+      <section className="stack" style={{ gap: 18, maxWidth: 720 }}>
+        <h1 style={{ fontSize: "clamp(2.4rem, 7vw, 4rem)", lineHeight: 1.05 }}>Three heads. One voice.</h1>
+        <p style={{ fontSize: 20, lineHeight: 1.5, color: "var(--text-2)", margin: 0 }}>
+          Your AI social media manager. Analyse what works, create posts in your own voice, and publish everywhere on time.
+        </p>
+        <div className="row"><Link className="btn btn-dark" href="/signup">Create your free account</Link></div>
+      </section>
+      <section className="grid-auto">
         {heads.map((h) => (
-          <article key={h.id} style={{ background: "var(--card)", border: "1px solid var(--line)", borderTop: `4px solid ${h.color}`, borderRadius: 12, padding: 24 }}>
-            <h2 style={{ margin: "0 0 8px", color: h.color }}>{h.label}</h2>
-            <p style={{ margin: 0 }}>{h.blurb}</p>
+          <article key={h.label} className="card" style={{ borderTop: `4px solid ${h.border}` }}>
+            <h2 style={{ color: h.color, fontSize: 22 }}>{h.label}</h2>
+            <p style={{ margin: "8px 0 0", lineHeight: 1.5 }}>{h.blurb}</p>
           </article>
         ))}
       </section>

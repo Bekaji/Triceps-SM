@@ -15,6 +15,16 @@
 - [x] Scheduler on Postgres, safe with several workers
 - [x] Per-user skills and brand profiles
 
+## M3: Web dashboard ✅
+- [x] Sign-up, login and logout, with the session in an httpOnly cookie
+- [x] Dashboard with the three heads, upcoming posts and connected accounts
+- [x] Composer: AI drafts or write it yourself, live platform checks, scheduling
+- [x] Weekly calendar with post details and cancel
+- [x] Analytics on request: totals, engagement rate by platform, best hours in local time, AI explanation
+- [x] Skills: built-in and your own, install and remove
+- [x] Settings: brand profile, connected accounts (demo accounts until M2)
+- [x] End-to-end browser test in CI
+
 ## M2: LinkedIn live
 - [ ] Real LinkedIn OAuth token exchange, publishing and metrics
 

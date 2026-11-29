@@ -44,8 +44,9 @@ export class SkillRegistry {
     return this.skills.get(name);
   }
 
-  list(): SkillManifest[] {
-    return [...this.skills.values()].map(({ instructions: _i, source: _s, ...manifest }) => manifest);
+  /** Every installed skill without its instructions, plus where it came from. */
+  list(): (SkillManifest & { source: Skill["source"] })[] {
+    return [...this.skills.values()].map(({ instructions: _i, ...manifest }) => manifest);
   }
 
   /** Load every `<dir>/<skill>/SKILL.md` below a directory. */
