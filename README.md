@@ -26,6 +26,7 @@ packages/
   skills/       SKILL.md parser, registry and skill selection
   connectors/   Platform rules, validation, OAuth adapters (Meta, X, LinkedIn, TikTok)
   ai/           Claude content engine, analytics, media studio, consent
+  db/           Postgres pool, SQL migrations, token encryption
 skills/         Built-in skills that ship with Triceps
 docs/           Architecture, roadmap, skills, consent and brand
 ```
@@ -34,22 +35,26 @@ docs/           Architecture, roadmap, skills, consent and brand
 
 ```bash
 pnpm install
-cp .env.example .env      # add ANTHROPIC_API_KEY for /drafts and narrated /analyze
-pnpm test                 # 26 tests
-pnpm dev:api              # http://localhost:4000
+docker compose up -d                # Postgres (creates triceps and triceps_test)
+cp .env.example .env                # then set TOKEN_ENCRYPTION_KEY (pnpm keygen) and ANTHROPIC_API_KEY
+set -a; . ./.env; set +a
+pnpm test                           # unit + API tests against Postgres
+pnpm dev:api                        # migrates, then serves http://localhost:4000
 ```
 
-To try it without any social accounts, use the sandbox connector:
+Try it without any social accounts, using the sandbox connector:
 
 ```bash
-curl -X POST localhost:4000/accounts/sandbox -H 'x-triceps-user: demo'
-curl -X POST localhost:4000/analyze -H 'x-triceps-user: demo' -H 'content-type: application/json' -d '{"days":14}'
+TOKEN=$(curl -s -X POST localhost:4000/auth/signup -H 'content-type: application/json' \
+  -d '{"email":"you@example.com","password":"a-long-password","name":"You"}' | jq -r .token)
+curl -X POST localhost:4000/accounts/sandbox -H "authorization: Bearer $TOKEN"
+curl -X POST localhost:4000/analyze -H "authorization: Bearer $TOKEN" -H 'content-type: application/json' -d '{"days":14}'
 ```
 
 The web and mobile apps install separately: `cd apps/web && npm install && npm run dev`, and `cd apps/mobile && npm install && npx expo start`.
 
 ## Status
 
-This is the **Phase 0 foundation**. See [docs/ROADMAP.md](docs/ROADMAP.md). Real OAuth token exchange, publishing to the live platforms, persistence and authentication are next.
+**M1 (accounts and database)** is in progress. See [docs/ROADMAP.md](docs/ROADMAP.md) and how we work in [docs/WORKFLOW.md](docs/WORKFLOW.md).
 
 © Triceps

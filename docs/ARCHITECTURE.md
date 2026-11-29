@@ -21,8 +21,10 @@
 | Mobile | Expo (React Native) | One codebase for iOS and Android; camera and microphone access for samples. |
 | Text AI | Claude (`claude-opus-5-5`) through `@anthropic-ai/sdk` | Structured JSON drafts, adaptive thinking, and server-side refusal fallbacks. Effort is `medium` for drafts and `low` for narration. |
 | Media AI | Provider interfaces (`ImageProvider`, `VoiceProvider`, `VideoProvider`) | Image, voice-cloning and video vendors change quickly, so Triceps stays vendor-neutral. |
-| Data (Phase 1) | Postgres | Users, accounts, encrypted tokens, posts, metrics, skills, consent records. |
-| Queue (Phase 1) | Redis + BullMQ | Durable delayed jobs for scheduled posts and metric syncs. The `Scheduler` state machine stays the same. |
+| Data | Postgres 16, plain SQL migrations (`packages/db/migrations`) | Users, sessions, brand profiles, connected accounts, posts, user skills. Constraints live in the schema. |
+| Scheduling | Postgres itself (`FOR UPDATE SKIP LOCKED`) | Due posts are claimed atomically, so several workers can run without double-posting. We add Redis only if load needs it. |
+| Auth | Email + password (scrypt), opaque session tokens | Only a SHA-256 of each token is stored. Sessions last 30 days and are revoked on logout. Sign-up and login are rate-limited per IP. |
+| Token storage | AES-256-GCM (`TOKEN_ENCRYPTION_KEY`) | Platform OAuth tokens are encrypted before they reach the database and are never returned by the API. |
 | Media storage (Phase 1) | S3-compatible object storage | Voice and video samples are encrypted, private, and deleted when consent is revoked. |
 
 ## Analysis is computed, not guessed
@@ -35,6 +37,7 @@ See [SKILLS.md](SKILLS.md). For each request, the registry picks up to four rele
 
 ## Security notes
 
-- OAuth uses PKCE where the platform supports it (X, TikTok). Tokens will be encrypted at rest (Phase 1).
-- The `x-triceps-user` header is a **development-only** stand-in for authentication. It must be replaced before any deployment.
+- OAuth uses PKCE where the platform supports it (X, TikTok). Platform tokens are encrypted at rest.
+- Every user route requires `Authorization: Bearer <token>`, and every query is scoped to the signed-in user.
+- A post stuck in `publishing` (the worker died mid-publish) is marked `failed` rather than retried, because a retry could post it twice.
 - User-installed skills cannot override built-in skills, and their size is capped.

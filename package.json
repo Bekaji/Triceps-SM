@@ -2,16 +2,20 @@
   "name": "triceps-social",
   "private": true,
   "version": "0.1.0",
-  "description": "Triceps Social — the AI social media manager. Analyse. Create. Publish.",
+  "description": "Triceps Social \u2014 the AI social media manager. Analyse. Create. Publish.",
   "packageManager": "pnpm@10.28.0",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "build": "pnpm -r --filter './packages/*' --filter @triceps/api run build",
     "test": "vitest run",
     "typecheck": "pnpm -r --filter './packages/*' --filter @triceps/api run typecheck",
     "dev:api": "pnpm --filter @triceps/api dev",
     "dev:web": "pnpm --filter @triceps/web dev",
-    "dev:mobile": "pnpm --filter @triceps/mobile start"
+    "dev:mobile": "pnpm --filter @triceps/mobile start",
+    "db:migrate": "pnpm --filter @triceps/db migrate",
+    "keygen": "node -e \"console.log(require('crypto').randomBytes(32).toString('base64'))\""
   },
   "devDependencies": {
     "@types/node": "^22.10.0",

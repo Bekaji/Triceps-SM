@@ -8,11 +8,18 @@
 - API with the sandbox connector, scheduler with retries; 26 tests
 - Web and mobile shells
 
-## Phase 1: Real accounts and persistence
-- [ ] User auth (email + OAuth sign-in), replacing the `x-triceps-user` dev header
-- [ ] Postgres schema and migrations; encrypted token storage
-- [ ] Redis/BullMQ scheduler worker
-- [ ] Real token exchange and publishing: LinkedIn → X → Meta → TikTok
+## M1: Accounts and database 🚧
+- [x] Postgres schema and migrations
+- [x] Email + password sign-up and login, sessions, rate limiting
+- [x] Encrypted platform token storage
+- [x] Scheduler on Postgres, safe with several workers
+- [x] Per-user skills and brand profiles
+
+## M2: LinkedIn live
+- [ ] Real LinkedIn OAuth token exchange, publishing and metrics
+
+## Phase 1 (continued)
+- [ ] Real token exchange and publishing: X → Meta → TikTok (M4)
 - [ ] Metric sync jobs per platform
 - [ ] Apply for platform app reviews (Meta App Review, TikTok Content Posting API audit, LinkedIn Community Management API)
 

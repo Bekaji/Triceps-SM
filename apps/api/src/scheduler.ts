@@ -1,26 +1,22 @@
-import { randomUUID } from "node:crypto";
-import {
-  validatePost,
-  type ConnectedAccount,
-  type ConnectorRegistry,
-  type Platform,
-  type PostDraft,
-  type ValidationIssue,
-} from "@triceps/connectors";
+import { validatePost, type ConnectorRegistry, type MediaAsset, type Platform, type ValidationIssue } from "@triceps/connectors";
+import type { Pool } from "@triceps/db";
+import type { AccountService } from "./accounts.js";
+import { HttpError } from "./errors.js";
 
-export type PostStatus = "scheduled" | "publishing" | "published" | "failed";
+export type PostStatus = "scheduled" | "publishing" | "published" | "failed" | "cancelled";
 
 export interface ScheduledPost {
   id: string;
-  userId: string;
   platform: Platform;
-  draft: PostDraft;
-  publishAt: string;
+  accountId: string;
+  text: string;
+  media: MediaAsset[];
+  publishAt: Date;
   status: PostStatus;
   attempts: number;
-  externalPostId?: string;
-  url?: string;
-  error?: string;
+  externalPostId: string | null;
+  url: string | null;
+  error: string | null;
 }
 
 export class ValidationFailed extends Error {
@@ -29,66 +25,103 @@ export class ValidationFailed extends Error {
   }
 }
 
+const COLUMNS = `id, platform, account_id AS "accountId", text, media, publish_at AS "publishAt", status, attempts,
+  external_post_id AS "externalPostId", url, error`;
 const MAX_ATTEMPTS = 3;
+const BATCH = 25;
+// A post left in 'publishing' this long means the worker died mid-publish.
+const STUCK_AFTER = "10 minutes";
 
 /**
- * The Publish head. In-memory for now; Phase 1 moves this to Postgres + a
- * Redis-backed queue (see docs/ARCHITECTURE.md). The state machine stays the same.
+ * The Publish head, backed by Postgres. Many workers can run tick() at once:
+ * due posts are claimed with FOR UPDATE SKIP LOCKED, so each is published once.
  */
 export class Scheduler {
-  private posts = new Map<string, ScheduledPost>();
-
   constructor(
+    private readonly db: Pool,
+    private readonly accounts: AccountService,
     private readonly connectors: ConnectorRegistry,
-    private readonly accountFor: (userId: string, platform: Platform) => ConnectedAccount | undefined,
   ) {}
 
-  schedule(userId: string, platform: Platform, draft: PostDraft, publishAt: Date): ScheduledPost {
-    const issues = validatePost(draft, platform);
+  async schedule(userId: string, input: { platform: Platform; text: string; media: MediaAsset[]; publishAt: Date }): Promise<ScheduledPost> {
+    const issues = validatePost({ text: input.text, media: input.media }, input.platform);
     if (issues.length) throw new ValidationFailed(issues);
-    if (!this.accountFor(userId, platform)) throw new Error(`Connect a ${platform} account first`);
-    const post: ScheduledPost = {
-      id: randomUUID(),
-      userId,
-      platform,
-      draft,
-      publishAt: publishAt.toISOString(),
-      status: "scheduled",
-      attempts: 0,
-    };
-    this.posts.set(post.id, post);
-    return post;
+    const account = await this.accounts.forPlatform(userId, input.platform);
+    if (!account) throw new HttpError(409, `Connect a ${input.platform} account first`, "account_required");
+    const { rows } = await this.db.query<ScheduledPost>(
+      `INSERT INTO posts (user_id, account_id, platform, text, media, publish_at)
+       VALUES ($1, $2, $3, $4, $5, $6) RETURNING ${COLUMNS}`,
+      [userId, account.id, input.platform, input.text, JSON.stringify(input.media), input.publishAt],
+    );
+    return rows[0]!;
   }
 
-  list(userId: string): ScheduledPost[] {
-    return [...this.posts.values()].filter((p) => p.userId === userId).sort((a, b) => a.publishAt.localeCompare(b.publishAt));
+  async list(userId: string, opts: { from?: Date; limit?: number } = {}): Promise<ScheduledPost[]> {
+    const { rows } = await this.db.query<ScheduledPost>(
+      `SELECT ${COLUMNS} FROM posts WHERE user_id = $1 AND publish_at >= $2 ORDER BY publish_at, id LIMIT $3`,
+      [userId, opts.from ?? new Date(0), Math.min(opts.limit ?? 100, 500)],
+    );
+    return rows;
   }
 
-  cancel(userId: string, id: string): boolean {
-    const post = this.posts.get(id);
-    if (!post || post.userId !== userId || post.status !== "scheduled") return false;
-    return this.posts.delete(id);
+  async cancel(userId: string, id: string): Promise<boolean> {
+    const res = await this.db.query(
+      "UPDATE posts SET status = 'cancelled', updated_at = now() WHERE id = $1 AND user_id = $2 AND status = 'scheduled'",
+      [id, userId],
+    );
+    return res.rowCount === 1;
   }
 
-  /** Publish every due post. Safe to call on an interval; a post is claimed before publishing. */
-  async tick(now = new Date()): Promise<ScheduledPost[]> {
-    const due = [...this.posts.values()].filter((p) => p.status === "scheduled" && new Date(p.publishAt) <= now);
-    const done: ScheduledPost[] = [];
-    for (const post of due) {
-      post.status = "publishing";
-      post.attempts++;
-      try {
-        const account = this.accountFor(post.userId, post.platform);
-        if (!account) throw new Error(`${post.platform} account disconnected`);
-        const result = await this.connectors.for(post.platform).publish(account, post.draft);
-        Object.assign(post, { status: "published", externalPostId: result.externalPostId, url: result.url, error: undefined });
-      } catch (err) {
-        post.error = err instanceof Error ? err.message : String(err);
-        post.status = post.attempts >= MAX_ATTEMPTS ? "failed" : "scheduled";
-        if (post.status === "scheduled") post.publishAt = new Date(now.getTime() + 60_000 * 2 ** post.attempts).toISOString();
-      }
-      done.push(post);
+  /** Publish due posts. Returns the posts it processed. */
+  async tick(): Promise<ScheduledPost[]> {
+    await this.failStuck();
+    const { rows: claimed } = await this.db.query<ScheduledPost>(
+      `UPDATE posts SET status = 'publishing', attempts = attempts + 1, updated_at = now()
+        WHERE id IN (
+          SELECT id FROM posts WHERE status = 'scheduled' AND publish_at <= now()
+          ORDER BY publish_at LIMIT ${BATCH} FOR UPDATE SKIP LOCKED)
+        RETURNING ${COLUMNS}`,
+    );
+
+    const processed: ScheduledPost[] = [];
+    for (const post of claimed) processed.push(await this.publishOne(post));
+    return processed;
+  }
+
+  private async publishOne(post: ScheduledPost): Promise<ScheduledPost> {
+    try {
+      const account = await this.accounts.byId(post.accountId);
+      if (!account) throw new Error("Account was disconnected");
+      const result = await this.connectors.for(post.platform).publish(account, { text: post.text, media: post.media });
+      const { rows } = await this.db.query<ScheduledPost>(
+        `UPDATE posts SET status = 'published', external_post_id = $2, url = $3, error = NULL, updated_at = now()
+          WHERE id = $1 RETURNING ${COLUMNS}`,
+        [post.id, result.externalPostId, result.url ?? null],
+      );
+      return rows[0]!;
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      const final = post.attempts >= MAX_ATTEMPTS;
+      // Back off 2, 4, 8… minutes between attempts.
+      const { rows } = await this.db.query<ScheduledPost>(
+        `UPDATE posts SET status = $2, error = $3, updated_at = now(),
+                publish_at = CASE WHEN $2 = 'scheduled' THEN now() + make_interval(mins => $4) ELSE publish_at END
+          WHERE id = $1 RETURNING ${COLUMNS}`,
+        [post.id, final ? "failed" : "scheduled", message, 2 ** post.attempts],
+      );
+      return rows[0]!;
     }
-    return done;
+  }
+
+  /**
+   * A post stuck in 'publishing' may or may not have reached the platform.
+   * Retrying could post it twice, so it is marked failed for the user to check.
+   */
+  private async failStuck(): Promise<void> {
+    await this.db.query(
+      `UPDATE posts SET status = 'failed', updated_at = now(),
+              error = 'Publishing was interrupted. Check the platform before retrying.'
+        WHERE status = 'publishing' AND updated_at < now() - interval '${STUCK_AFTER}'`,
+    );
   }
 }
