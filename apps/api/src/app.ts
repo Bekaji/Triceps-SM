@@ -9,6 +9,7 @@ import type { Pool, TokenCipher } from "@triceps/db";
 import { SkillParseError, SkillRegistry, parseSkill } from "@triceps/skills";
 import { AccountService } from "./accounts.js";
 import { AuthService, type AuthUser } from "./auth.js";
+import { clientKey } from "./client-ip.js";
 import { HttpError } from "./errors.js";
 import { BrandService, UserSkillService } from "./profile.js";
 import { Scheduler, ValidationFailed } from "./scheduler.js";
@@ -39,8 +40,10 @@ declare module "fastify" {
 }
 
 export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
-  const app = Fastify({ logger: deps.logger ?? false, trustProxy: true });
-  await app.register(rateLimit, { global: false });
+  // Trust only the proxy hops in front of us (Render: 1), never the whole X-Forwarded-For chain.
+  const hops = Number(process.env.TRUST_PROXY_HOPS ?? 1);
+  const app = Fastify({ logger: deps.logger ?? false, trustProxy: (_address: string, hop: number) => hop < hops });
+  await app.register(rateLimit, { global: false, keyGenerator: (req) => clientKey(req) });
 
   const builtins = deps.skills ?? new SkillRegistry();
   if (!deps.skills) await builtins.loadDirectory(fileURLToPath(new URL("../../../skills", import.meta.url)), "builtin");

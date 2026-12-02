@@ -156,6 +156,22 @@ describe.skipIf(!url)("Triceps API (Postgres)", () => {
     if (saved) process.env.ANTHROPIC_API_KEY = saved;
   });
 
+  it("gives each web visitor their own limit, and ignores the visitor header without the secret", async () => {
+    process.env.INTERNAL_PROXY_SECRET = "test-proxy-secret";
+    const limited = await buildApp({ db, cipher: new TokenCipher(TokenCipher.generateKey()), authRateLimit: 1 });
+    const login = (headers: Record<string, string>) =>
+      limited.inject({ method: "POST", url: "/auth/login", headers, payload: { email: "a@example.com", password: "x" } });
+    const web = (ip: string) => ({ "x-triceps-proxy": "test-proxy-secret", "x-triceps-client-ip": ip });
+    expect((await login(web("1.1.1.1"))).statusCode).toBe(401);
+    expect((await login(web("2.2.2.2"))).statusCode).toBe(401); // different visitor, own limit
+    expect((await login(web("1.1.1.1"))).statusCode).toBe(429);
+    // Forged visitor header without the secret: falls back to the real address, already used once.
+    expect((await login({ "x-triceps-client-ip": "9.9.9.9" })).statusCode).toBe(401);
+    expect((await login({ "x-triceps-proxy": "wrong", "x-triceps-client-ip": "8.8.8.8" })).statusCode).toBe(429);
+    delete process.env.INTERNAL_PROXY_SECRET;
+    await limited.close();
+  });
+
   it("analyses connected accounts without calling the model", async () => {
     const { auth } = await signup();
     await app.inject({ method: "POST", url: "/accounts/sandbox", headers: auth });

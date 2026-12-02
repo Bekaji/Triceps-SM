@@ -20,7 +20,12 @@ Browser ──► Next.js web app (same origin) ──► Triceps API ──► 
               refuses cross-site writes (Origin check)
 ```
 
-The browser never sees the session token, so a script injected into a page can't steal it. **Deploy the API on a private network** reachable only by the web app: the web app forwards the visitor's address for rate limiting, which is only trustworthy if nothing else can reach the API.
+The browser never sees the session token, so a script injected into a page can't steal it.
+
+**Rate limiting and visitor addresses.** The API trusts only the proxy hop in front of it (`TRUST_PROXY_HOPS`), so a caller can't dodge the sign-in limit with a fake `X-Forwarded-For`. When the web app forwards a sign-in, it adds the visitor's address and a shared secret (`INTERNAL_PROXY_SECRET`); only then does the API rate-limit by that visitor. Ideally the API runs as a private service; on Render's free plan it is public, which this design allows.
+
+## Deployment (Render)
+`render.yaml` defines the web app, the API and the Postgres database in Frankfurt (closest Render region to Nigeria). See the comments in that file for free-plan limits.
 
 ## Key decisions
 

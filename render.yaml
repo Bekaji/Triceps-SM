@@ -1,0 +1,86 @@
+# Triceps Social on Render: free trial setup.
+#
+#   Browser ──► triceps-web (Next.js, public) ──► triceps-api (Fastify) ──► triceps-db (Postgres)
+#
+# Free-plan limits to know about:
+# - Services sleep after 15 minutes idle; the first visit after that takes about a minute.
+# - The scheduler runs inside the API, so scheduled posts only go out while it's awake.
+# - The free database is deleted 30 days after creation. Upgrade it before then to keep data.
+# - The API is reachable from the internet (private services need a paid plan). Every
+#   route still requires a signed-in session, and sign-in attempts are rate-limited.
+
+envVarGroups:
+  - name: triceps-shared
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      # Proves to the API that a visitor's address came from the web app (rate limiting).
+      - key: INTERNAL_PROXY_SECRET
+        generateValue: true
+      # Render puts one proxy in front of each service.
+      - key: TRUST_PROXY_HOPS
+        value: "1"
+
+services:
+  - type: web
+    name: triceps-api
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: corepack enable pnpm && pnpm install --frozen-lockfile
+    # Runs database migrations, then starts the API and scheduler.
+    startCommand: pnpm --filter @triceps/api start
+    healthCheckPath: /health
+    buildFilter:
+      paths:
+        - apps/api/**
+        - packages/**
+        - skills/**
+        - pnpm-lock.yaml
+        - render.yaml
+    envVars:
+      - fromGroup: triceps-shared
+      - key: DATABASE_URL
+        fromDatabase:
+          name: triceps-db
+          property: connectionString
+      # Encrypts social platform logins at rest. Never change it after launch,
+      # or every user has to reconnect their accounts.
+      - key: TOKEN_ENCRYPTION_KEY
+        generateValue: true
+      # Optional: turns on AI drafting and explanations. Leave empty to start.
+      - key: ANTHROPIC_API_KEY
+        sync: false
+
+  - type: web
+    name: triceps-web
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: corepack enable pnpm && pnpm install --frozen-lockfile && pnpm --filter @triceps/web build
+    startCommand: pnpm --filter @triceps/web start
+    healthCheckPath: /login
+    buildFilter:
+      paths:
+        - apps/web/**
+        - packages/connectors/**
+        - pnpm-lock.yaml
+        - render.yaml
+    envVars:
+      - fromGroup: triceps-shared
+      # The API's service name; the web app calls https://<name>.onrender.com.
+      - key: API_HOST
+        fromService:
+          name: triceps-api
+          type: web
+          property: host
+
+databases:
+  - name: triceps-db
+    databaseName: triceps
+    user: triceps
+    plan: free
+    region: frankfurt
+    postgresMajorVersion: "16"
+    # No outside connections: only services in this Render account can reach it.
+    ipAllowList: []

@@ -3,7 +3,12 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 
 export const SESSION_COOKIE = "triceps_session";
-export const API_URL = process.env.API_URL ?? "http://localhost:4000";
+/**
+ * Where the API lives. On Render the Blueprint passes the API service's name
+ * (API_HOST), whose public address is https://<name>.onrender.com.
+ */
+export const API_URL =
+  process.env.API_URL ?? (process.env.API_HOST ? `https://${process.env.API_HOST}.onrender.com` : "http://localhost:4000");
 
 export interface Me {
   user: { id: string; email: string; name: string };
